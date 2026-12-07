@@ -1,562 +1,377 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#04060e">
-<title>Merry Christmas · christmas-tree v17.6</title>
-<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Noto+Serif+SC:wght@500;700&family=Noto+Sans+SC:wght@300;400;500&display=swap">
-<style>
-  *{margin:0;padding:0;box-sizing:border-box;}
-  html,body{height:100%;overflow:hidden;background:#03050c;}
-  body{
-    font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
-    -webkit-tap-highlight-color:transparent;
-    cursor:grab;
-  }
-  body.dragging{cursor:grabbing;}
-  #c{position:fixed;inset:0;display:block;width:100%;height:100%;}
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#030b08">
+<title>A Christmas Wish · 圣诞的心愿</title>
+<link rel="stylesheet" href="./styles.css">
 
-  .stage{
-    position:fixed;left:0;right:0;bottom:max(5vh,28px);
-    text-align:center;pointer-events:none;z-index:2;
-    animation:rise 1.6s cubic-bezier(.2,.7,.2,1) both;
+<!-- Three.js 模块映射：全部指向本地 vendor，彻底摆脱 CDN，离线可用 -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.js",
+    "three/addons/controls/OrbitControls.js": "./vendor/three/OrbitControls.js",
+    "three/addons/environments/RoomEnvironment.js": "./vendor/three/RoomEnvironment.js"
   }
-  @keyframes rise{
-    from{opacity:0;transform:translateY(18px);}
-    to{opacity:1;transform:translateY(0);}
-  }
-  h1{
-    font-family:"Playfair Display","Noto Serif SC",Georgia,"Songti SC",serif;
-    font-weight:700;
-    font-size:clamp(30px,6.6vw,74px);
-    letter-spacing:.06em;
-    line-height:1.1;
-    background:linear-gradient(100deg,#ffe9b0 0%,#ffd070 30%,#fff6dc 52%,#f6c96a 74%,#ffe6ae 100%);
-    -webkit-background-clip:text;background-clip:text;
-    -webkit-text-fill-color:transparent;color:transparent;
-    filter:drop-shadow(0 0 18px rgba(255,196,102,.34)) drop-shadow(0 0 46px rgba(255,150,60,.16));
-  }
-  .sub{
-    margin-top:.9em;
-    font-size:clamp(10px,1.9vw,13px);
-    letter-spacing:.42em;
-    text-transform:uppercase;
-    color:rgba(214,228,255,.52);
-    font-weight:400;
-  }
-  .sub span{
-    color:rgba(255,214,150,.85);
-    letter-spacing:.18em;
-    margin-left:.4em;
-  }
-  .hint{
-    position:fixed;left:50%;transform:translateX(-50%);
-    bottom:max(2.4vh,14px);
-    font-size:11px;letter-spacing:.24em;
-    color:rgba(190,208,240,.34);
-    z-index:2;pointer-events:none;white-space:nowrap;
-    animation:fade 2.4s ease 1s both;
-  }
-  @keyframes fade{from{opacity:0;}to{opacity:1;}}
-  @media (prefers-reduced-motion:reduce){
-    .stage,.hint{animation:none;}
-  }
-</style>
+}
+</script>
 </head>
 <body>
-<canvas id="c"></canvas>
+<noscript><div class="noscript">请开启 JavaScript 以点亮这棵树。</div></noscript>
 
-<div class="stage">
-  <h1>Merry Christmas</h1>
-  <p class="sub">christmas&nbsp;tree <span>v17.6</span></p>
-</div>
-<div class="hint">拖动旋转 · 点击撒星</div>
+<main id="experience">
 
-<script>
-(function(){
-  "use strict";
+  <!-- ============ 3D 场景 / 特效层 ============ -->
+  <canvas id="scene-canvas"></canvas>
+  <canvas id="trail-canvas"></canvas>
+  <div class="grain"></div>
+  <div class="vignette"></div>
 
-  var cv = document.getElementById("c");
-  var ctx = cv.getContext("2d", { alpha: false });
+  <!-- ============ 顶栏 ============ -->
+  <header class="topbar">
+    <div class="masthead">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.1">
+          <path d="M24 4l3.2 6.5 7.2 1-5.2 5.1 1.2 7.2L24 20.3 17.6 23.8l1.2-7.2-5.2-5.1 7.2-1L24 4z"/>
+          <circle cx="24" cy="34" r="2.4"/><circle cx="15" cy="40" r="2"/><circle cx="33" cy="40" r="2"/>
+          <path d="M24 36.4V42M17 38l-2 3M31 38l2 3" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <div class="kicker"><span></span>Noël · 2026<span></span></div>
+        <h1>A Christmas <em>Wish</em></h1>
+        <div class="tagline">愿这一树星光，落进你的掌心</div>
+      </div>
+    </div>
 
-  var W = 0, HH = 0, DPR = 1;
-  var cx = 0, cy = 0, treeH = 500, baseR = 170, camD = 1100;
+    <nav class="top-actions" aria-label="控制">
+      <button class="icon-btn" id="fullscreen-btn" title="全屏" aria-label="全屏">
+        <svg class="icon-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>
+        </svg>
+        <svg class="icon-contract" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>
+        </svg>
+      </button>
+      <span class="action-rule"></span>
+      <button class="icon-btn icon-btn--wide" id="memory-btn" title="回忆相册" aria-label="回忆相册">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M4 17l5-4 3.5 3 3-2.5L20 17"/>
+        </svg>
+        <span>回忆</span>
+      </button>
+      <button class="icon-btn" id="camera-toggle" title="摄像头" aria-label="摄像头">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+          <rect x="2.5" y="6.5" width="13" height="11" rx="2"/><path d="M15.5 10l6-3v10l-6-3z" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <span class="action-rule"></span>
+      <button class="icon-btn icon-btn--wide" id="trainer-btn" title="手势训练师" aria-label="手势训练师">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3z"/><path d="M5 11a7 7 0 0014 0M12 18v3M9 21h6"/>
+        </svg>
+        <span>训练师</span>
+      </button>
+      <span class="action-rule"></span>
+      <button class="icon-btn icon-btn--wide" id="cinema-btn" title="净屏观赏：隐藏所有提示，只看星光" aria-label="净屏观赏">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/>
+        </svg>
+        <span>净屏观赏</span>
+      </button>
+    </nav>
+  </header>
 
-  var strands = [];
-  var garlandCount = 0;
-  var ornaments = [];
-  var flakes = [];
-  var bursts = [];
-  var bgGrad = null, haloGrad = null, baseGlow = null;
+  <!-- ============ 手势状态提示 ============ -->
+  <div class="gesture-pill" id="gesture-pill">
+    <div class="gesture-pill__orb"><i></i></div>
+    <div class="gesture-pill__copy">
+      <div class="gesture-pill__title" id="gesture-title">等待手势</div>
+      <div class="gesture-pill__sub" id="gesture-sub">张开手掌，让树在光里舒展</div>
+    </div>
+    <div class="gesture-pill__meter"><i id="gesture-meter"></i></div>
+  </div>
 
-  var rot = 0;            // auto rotation
-  var drag = 0;           // user drag offset
-  var dragging = false, lastX = 0, moved = 0;
-  var downX = 0, downY = 0;
-  var time = 0, lastT = 0;
+  <div class="move-hint">移动手掌，让光追随你的轨迹 ✦</div>
 
-  /* ---------- 发光贴图 ---------- */
-  var spriteCache = {};
-  function sprite(h, s, l){
-    var key = h + "_" + s + "_" + l;
-    if (spriteCache[key]) return spriteCache[key];
-    var size = 64;
-    var c = document.createElement("canvas");
-    c.width = c.height = size;
-    var g = c.getContext("2d");
-    var rg = g.createRadialGradient(size/2, size/2, 0, size/2, size/2, size/2);
-    rg.addColorStop(0,    "hsla(" + h + "," + s + "%," + Math.min(l+40,100) + "%,1)");
-    rg.addColorStop(0.22, "hsla(" + h + "," + s + "%," + l + "%,0.82)");
-    rg.addColorStop(0.55, "hsla(" + h + "," + s + "%," + l + "%,0.20)");
-    rg.addColorStop(1,    "hsla(" + h + "," + s + "%," + l + "%,0)");
-    g.fillStyle = rg;
-    g.fillRect(0, 0, size, size);
-    spriteCache[key] = c;
-    return c;
-  }
+  <!-- ============ 左侧题字牌（To: xxx） ============ -->
+  <div class="dedication" id="dedication">
+    <div class="dedication__corner dedication__corner--tl"></div>
+    <div class="dedication__corner dedication__corner--br"></div>
+    <div class="dedication__label">For you · 只为你</div>
+    <div class="dedication__row">
+      <span class="dedication__to">To</span>
+      <span class="dedication__colon">:</span>
+      <span class="dedication__name" id="dedication-name">亲爱的</span>
+    </div>
+    <div class="dedication__line"><span></span><i>✦</i><span></span></div>
+    <div class="dedication__foot" id="dedication-foot">Merry Christmas · 2026</div>
+    <button class="dedication__edit" id="dedication-edit" title="修改题字" aria-label="修改题字">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7.5 18.5 3 20l1.5-4.5L16.5 3.5z"/>
+      </svg>
+    </button>
+  </div>
 
-  /* ---------- 布局 ---------- */
-  function layout(){
-    DPR = Math.min(window.devicePixelRatio || 1, 2);
-    W = window.innerWidth;
-    HH = window.innerHeight;
-    cv.width = Math.floor(W * DPR);
-    cv.height = Math.floor(HH * DPR);
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  <!-- ============ 底部手势说明 ============ -->
+  <div class="gesture-dock" id="gesture-dock">
+    <div class="gesture-item" data-gesture="fist">
+      <span class="gesture-item__icon">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 15V9.5a2 2 0 014 0V14M13 13V8a2 2 0 014 0v5M17 13V9.5a2 2 0 014 0V15M21 12.5a2 2 0 014 0V19c0 5-3.5 8-8.5 8h-2C10 27 7 24 7 19v-2l-2-1.5a2 2 0 012.6-3L9 14"/>
+        </svg>
+      </span>
+      <span class="gesture-item__copy"><b>握拳聚合</b><small>粒子收拢成树</small></span>
+    </div>
+    <div class="gesture-item" data-gesture="open">
+      <span class="gesture-item__icon">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 17V8a2 2 0 014 0v7M13 15V6a2 2 0 014 0v9M17 15V7.5a2 2 0 014 0V16M21 14.5a2 2 0 014 0v5c0 5-3.5 7.5-8.5 7.5h-2C10 27 7 24.5 7 19.5V16l-2-1.5a2 2 0 012.6-3L9 13"/>
+        </svg>
+      </span>
+      <span class="gesture-item__copy"><b>张开散开</b><small>缩放 · 扩散</small></span>
+    </div>
+    <div class="gesture-item" data-gesture="spin">
+      <span class="gesture-item__icon">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M26 13A11 11 0 107 24"/><path d="M26 6v7h-7"/>
+          <path d="M22 19a7 7 0 11-9-5"/>
+        </svg>
+      </span>
+      <span class="gesture-item__copy"><b>旋掌转动</b><small>顺逆时针转树</small></span>
+    </div>
+    <div class="gesture-item" data-gesture="ok">
+      <span class="gesture-item__icon">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20V7a2 2 0 014 0v13M18 20v-9a2 2 0 014 0v9"/>
+          <circle cx="9" cy="22" r="3"/><circle cx="23" cy="22" r="3"/>
+          <path d="M12 25h8"/>
+        </svg>
+      </span>
+      <span class="gesture-item__copy"><b>OK · 心愿</b><small>拇指食指成圈，星光四散，浮现一句心里话</small></span>
+    </div>
+  </div>
 
-    cx = W * 0.5;
-    cy = HH * 0.425;
-    treeH = Math.min(HH * 0.59, W * 1.0, 690);
-    baseR = Math.min(treeH * 0.40, W * 0.36);
-    camD = treeH * 2.3;
+  <!-- ============ 摄像头小窗 ============ -->
+  <aside class="camera-panel is-collapsed" id="camera-panel">
+    <div class="camera-panel__head">
+      <span><i class="live-dot"></i>LIVE · 手势捕捉</span>
+      <button id="camera-close" aria-label="收起摄像头">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="video-wrap">
+      <video id="webcam" autoplay playsinline muted></video>
+      <canvas id="hand-overlay"></canvas>
+      <div class="video-placeholder" id="video-placeholder">
+        <span class="video-placeholder__ring"></span>
+        <span>等待画面</span>
+      </div>
+      <div class="video-tint"></div>
+      <div class="scanline"></div>
+    </div>
+    <div class="camera-panel__foot">
+      <span class="tracking-state"><i id="camera-tracking"></i>手部追踪</span>
+      <span class="hand-count" id="hand-count">0 / 2</span>
+    </div>
+  </aside>
 
-    // 背景
-    bgGrad = ctx.createRadialGradient(cx, cy - treeH * 0.15, treeH * 0.1, cx, cy, Math.max(W, HH) * 0.92);
-    bgGrad.addColorStop(0,   "#0d1a30");
-    bgGrad.addColorStop(0.35,"#081020");
-    bgGrad.addColorStop(0.72,"#040711");
-    bgGrad.addColorStop(1,   "#02030a");
+  <!-- ============ 回忆相册面板 ============ -->
+  <div class="panel-scrim" id="panel-scrim"></div>
+  <section class="memory-panel" id="memory-panel" aria-label="回忆相册">
+    <div class="memory-panel__head">
+      <div>
+        <div class="eyebrow">Your memories</div>
+        <h2>挂在树上的回忆</h2>
+      </div>
+      <button class="round-close" id="memory-close" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
 
-    haloGrad = ctx.createRadialGradient(cx, cy - treeH * 0.1, 0, cx, cy - treeH * 0.1, treeH * 0.95);
-    haloGrad.addColorStop(0,  "rgba(96,150,255,0.10)");
-    haloGrad.addColorStop(0.45,"rgba(70,110,220,0.05)");
-    haloGrad.addColorStop(1,  "rgba(20,30,80,0)");
+    <div class="memory-panel__body">
+      <div class="dropzone" id="dropzone" tabindex="0">
+        <div class="dropzone__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 16V4m0 0L8 8m4-4l4 4"/><path d="M4 15v3a2 2 0 002 2h12a2 2 0 002-2v-3"/>
+          </svg>
+        </div>
+        <b>把照片放上这棵树</b>
+        <span>点击选择 · 或将图片拖到这里（可多选）</span>
+        <input type="file" id="memory-file" accept="image/*" multiple hidden>
+      </div>
 
-    baseGlow = ctx.createRadialGradient(0, 0, 0, 0, 0, baseR * 1.25);
-    baseGlow.addColorStop(0,   "rgba(255,178,86,0.30)");
-    baseGlow.addColorStop(0.32,"rgba(255,140,60,0.11)");
-    baseGlow.addColorStop(0.68,"rgba(255,110,40,0.03)");
-    baseGlow.addColorStop(1,   "rgba(255,90,30,0)");
+      <div class="or-divider">或从文档插入</div>
+      <textarea id="memory-text" rows="3" placeholder="粘贴图片链接、data:image 地址或本地图片路径，每行 / 逗号分隔…"></textarea>
+      <button class="text-action" id="memory-add-text">插入到圣诞树 <span>↗</span></button>
 
-    buildTree();
-    initFlakes();
-  }
+      <div class="memory-list-head">
+        <span>已收藏的瞬间</span>
+        <span><span id="memory-count">00</span> 张</span>
+      </div>
+      <div class="memory-list" id="memory-list"></div>
+    </div>
 
-  /* ---------- 树体 ---------- */
-  function garlandHue(){
-    var r = Math.random();
-    if (r < 0.42) return { h: 42, s: 96, l: 76 };        // 暖金
-    if (r < 0.60) return { h: 186, s: 88, l: 70 };       // 冰蓝
-    if (r < 0.74) return { h: 340, s: 86, l: 72 };       // 玫红
-    if (r < 0.86) return { h: 112, s: 72, l: 68 };       // 松绿
-    if (r < 0.95) return { h: 22,  s: 92, l: 68 };       // 橙
-    return { h: 275, s: 80, l: 74 };                      // 紫
-  }
+    <div class="memory-panel__foot">每一张，都是我想和你重看的风景</div>
+  </section>
 
-  function buildTree(){
-    strands = [];
-    ornaments = [];
+  <!-- ============ 题字编辑弹窗 ============ -->
+  <div class="dedication-editor" id="dedication-editor" role="dialog" aria-modal="true" aria-label="修改题字">
+    <div class="dedication-editor__scrim" id="dedication-editor-scrim"></div>
+    <div class="dedication-editor__card">
+      <div class="dedication-editor__head">
+        <div>
+          <div class="eyebrow">Just for you</div>
+          <h2>写一句只给她的话</h2>
+        </div>
+        <button class="round-close" id="dedication-editor-close" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="dedication-editor__body">
+        <label class="dedication-editor__label" for="dedication-input">称呼 / 名字</label>
+        <textarea id="dedication-input" rows="3" placeholder="例如：小雪、亲爱的、致我最爱的人…" spellcheck="false"></textarea>
+        <div class="dedication-editor__meta">
+          <span>支持中文 · 字数不限（过长会自动缩小，不会挡住圣诞树）</span>
+          <span id="dedication-count">0 字</span>
+        </div>
+        <div class="dedication-editor__preview">
+          <span class="dedication-editor__preview-label">效果预览</span>
+          <div class="dedication">
+            <div class="dedication__label">For you · 只为你</div>
+            <div class="dedication__row">
+              <span class="dedication__to">To</span><span class="dedication__colon">:</span>
+              <span class="dedication__name" id="dedication-preview-name">亲爱的</span>
+            </div>
+            <div class="dedication__line"><span></span><i>✦</i><span></span></div>
+            <div class="dedication__foot">Merry Christmas · 2026</div>
+          </div>
+        </div>
+      </div>
+      <div class="dedication-editor__foot">
+        <button class="text-action" id="dedication-editor-save">刻上这棵树 <span>↗</span></button>
+      </div>
+    </div>
+  </div>
 
-    var strandCount = 5;
-    var perStrand = 280;
-    var turns = 2.75;
-    garlandCount = strandCount;
+  <!-- ============ 大图查看器 ============ -->
+  <div class="photo-viewer" id="photo-viewer">
+    <div class="photo-viewer__backdrop"></div>
+    <div class="photo-viewer__stage">
+      <div class="photo-viewer__halo"></div>
+      <div class="photo-viewer__orbit"><i></i><i></i><i></i></div>
 
-    for (var s = 0; s < strandCount; s++){
-      var phase = s * Math.PI * 2 / strandCount;
-      var pts = [];
-      for (var i = 0; i < perStrand; i++){
-        var t = 0.035 + ((i + 0.5) / perStrand) * 0.915;  // 0 = 顶 1 = 底
-        var y = -treeH * 0.5 + t * treeH;
-        var r = baseR * Math.pow(t, 1.18) * 0.99;
-        var ang = phase + t * Math.PI * 2 * turns + Math.sin(t * 9 + s) * 0.02;
-        var col = garlandHue();
-        pts.push({
-          x: Math.cos(ang) * r,
-          y: y,
-          z: Math.sin(ang) * r,
-          size: (2.2 + t * 5.6 + Math.random() * 2.4),
-          h: col.h, s: col.s, l: col.l,
-          tw: Math.random() * Math.PI * 2,
-          spd: 0.7 + Math.random() * 1.9,
-          alp: 0.55 + Math.random() * 0.45,
-          sx: 0, sy: 0, sc: 1, sz: 1
-        });
-      }
-      strands.push(pts);
-    }
+      <div class="photo-viewer__card" id="viewer-card">
+        <div class="photo-viewer__mat"><img id="focus-image" alt="回忆照片"></div>
+        <div class="photo-viewer__sheen"></div>
+        <span class="photo-viewer__corner photo-viewer__corner--tl"></span>
+        <span class="photo-viewer__corner photo-viewer__corner--tr"></span>
+        <span class="photo-viewer__corner photo-viewer__corner--bl"></span>
+        <span class="photo-viewer__corner photo-viewer__corner--br"></span>
+      </div>
 
-    // 树冠针叶体积：贴着圆锥面铺满，让树读起来是「一棵树」而不是一圈线
-    var needle = [];
-    for (var k = 0; k < 2200; k++){
-      var t2 = Math.pow(Math.random(), 0.62);
-      var y2 = -treeH * 0.5 + t2 * treeH;
-      var r2 = baseR * Math.pow(t2, 1.15) * (0.78 + Math.random() * 0.24);
-      var a2 = Math.random() * Math.PI * 2;
-      needle.push({
-        x: Math.cos(a2) * r2, y: y2, z: Math.sin(a2) * r2,
-        size: 1.5 + Math.random() * 2.2,
-        h: 146, s: 38, l: 30 + Math.random() * 14,
-        tw: Math.random() * Math.PI * 2, spd: 0.4 + Math.random() * 0.8,
-        alp: 0.24 + Math.random() * 0.2,
-        sx: 0, sy: 0, sc: 1, sz: 1
-      });
-    }
-    strands.push(needle);
+      <div class="photo-viewer__caption">
+        <p>A moment to keep</p>
+        <h2 id="viewer-title">圣诞回忆</h2>
+        <p id="viewer-desc">有些光，只想与你一起收藏。</p>
+      </div>
+    </div>
+    <div class="photo-viewer__hint"><span></span>回忆会自己收起 · 3 秒后回到星光里<span></span></div>
+    <button class="photo-viewer__close" id="viewer-close" aria-label="关闭">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
 
-    // 更淡的内芯，增加体积层次
-    var core = [];
-    for (var k2 = 0; k2 < 520; k2++){
-      var t4 = Math.pow(Math.random(), 0.75);
-      var y4 = -treeH * 0.5 + t4 * treeH;
-      var r4 = baseR * Math.pow(t4, 1.15) * Math.random() * 0.72;
-      var a4 = Math.random() * Math.PI * 2;
-      core.push({
-        x: Math.cos(a4) * r4, y: y4, z: Math.sin(a4) * r4,
-        size: 1.4 + Math.random() * 1.6,
-        h: 150, s: 30, l: 24,
-        tw: Math.random() * Math.PI * 2, spd: 0.5 + Math.random(),
-        alp: 0.1 + Math.random() * 0.12,
-        sx: 0, sy: 0, sc: 1, sz: 1
-      });
-    }
-    strands.push(core);
+  <!-- ============ OK 手势：中央随机文案 ============ -->
+  <div class="wish-quote" id="wish-quote" aria-live="polite">
+    <div class="wish-quote__ornament"><span></span><i>✦</i><span></span></div>
+    <p class="wish-quote__text" id="wish-quote-text"></p>
+    <div class="wish-quote__en" id="wish-quote-en"></div>
+  </div>
 
-    // 底部收边的一圈灯，避免树脚看起来散开
-    var ring = [];
-    for (var r0 = 0; r0 < 220; r0++){
-      var ar = (r0 / 220) * Math.PI * 2 + Math.random() * 0.03;
-      var rr = baseR * (0.9 + Math.random() * 0.1);
-      var c0 = garlandHue();
-      ring.push({
-        x: Math.cos(ar) * rr,
-        y: treeH * 0.5 - Math.random() * treeH * 0.045,
-        z: Math.sin(ar) * rr,
-        size: 1.8 + Math.random() * 2.6,
-        h: c0.h, s: 80, l: 66,
-        tw: Math.random() * Math.PI * 2,
-        spd: 0.8 + Math.random() * 1.6,
-        alp: 0.35 + Math.random() * 0.4,
-        sx: 0, sy: 0, sc: 1, sz: 1
-      });
-    }
-    strands.push(ring);
+  <!-- ============ Toast ============ -->
+  <div class="toast" id="toast"><span class="toast__star" id="toast-star">✦</span><span id="toast-text"></span></div>
 
-    // 大彩球
-    for (var o = 0; o < 34; o++){
-      var t3 = 0.18 + Math.random() * 0.78;
-      var y3 = -treeH * 0.5 + t3 * treeH;
-      var r3 = baseR * Math.pow(t3, 1.18) * 1.0;
-      var a3 = Math.random() * Math.PI * 2;
-      var c3 = garlandHue();
-      ornaments.push({
-        x: Math.cos(a3) * r3, y: y3, z: Math.sin(a3) * r3,
-        size: 4.5 + Math.random() * 4,
-        h: c3.h, s: Math.min(c3.s, 80), l: 62,
-        tw: Math.random() * Math.PI * 2,
-        spd: 0.5 + Math.random() * 1.2,
-        alp: 0.75
-      });
-    }
-  }
+  <!-- ============ 首次进入引导卡（只显示一次，可关闭） ============ -->
+  <aside class="welcome-card" id="welcome-card" aria-label="新手引导">
+    <button class="welcome-card__close" id="welcome-close" aria-label="关闭引导">×</button>
+    <div class="welcome-card__eyebrow">✦ 欢迎来到这棵树</div>
+    <h2>几秒钟，学会点亮它</h2>
+    <div class="welcome-card__grid">
+      <div class="welcome-card__item"><b>✊ 握拳</b><span>粒子聚成树</span></div>
+      <div class="welcome-card__item"><b>🖐️ 张开</b><span>散开 · 缩放</span></div>
+      <div class="welcome-card__item"><b>🔄 旋掌</b><span>转动圣诞树</span></div>
+      <div class="welcome-card__item"><b>👌 OK</b><span>心愿文案</span></div>
+    </div>
+    <div class="welcome-card__tip">
+      <span class="welcome-card__tip-icon">◉</span>
+      <div><b>想安静看树？</b>点右上角「净屏观赏」，所有提示都会隐去，只留星光、照片与心愿。再点一次或按 P 返回。</div>
+    </div>
+    <div class="welcome-card__foot">照片丢进项目根目录就会自动上树 · 摄像头画面只在本机处理</div>
+  </aside>
 
-  /* ---------- 雪 ---------- */
-  function initFlakes(){
-    flakes = [];
-    var n = Math.round(Math.min(240, (W * HH) / 5200));
-    for (var i = 0; i < n; i++){
-      flakes.push({
-        x: Math.random() * W,
-        y: Math.random() * HH,
-        z: 0.25 + Math.random() * 0.95,
-        vx: (Math.random() - 0.5) * 6,
-        vy: 16 + Math.random() * 44,
-        ph: Math.random() * Math.PI * 2,
-        sw: 0.6 + Math.random() * 1.6
-      });
-    }
-  }
+  <!-- ============ 净屏观赏：退出按钮（仅净屏态显示） ============ -->
+  <button class="cinema-exit" id="cinema-exit" title="退出净屏观赏" aria-label="退出净屏观赏">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    <span>退出观赏</span>
+  </button>
 
-  /* ---------- 星 ---------- */
-  function drawStar(px, py, scale, tt){
-    var R = 30 * scale;
-    var pulse = 0.9 + Math.sin(tt * 2.1) * 0.1;
+  <!-- ============ 开场 ============ -->
+  <section class="intro" id="intro">
+    <div class="intro__shade"></div>
+    <div class="intro__content">
+      <div class="intro__ornament">
+        <span></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M12 2l2.2 4.5 5 .7-3.6 3.5.9 5L12 13.2 7.5 15.7l.9-5L4.8 7.2l5-.7L12 2z"/></svg>
+        <span></span>
+      </div>
 
-    // 光晕
-    var g = ctx.createRadialGradient(px, py, 0, px, py, R * 3.4 * pulse);
-    g.addColorStop(0,   "rgba(255,248,214,0.95)");
-    g.addColorStop(0.18,"rgba(255,214,132,0.62)");
-    g.addColorStop(0.45,"rgba(255,170,70,0.22)");
-    g.addColorStop(1,   "rgba(255,150,50,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(px, py, R * 3.4 * pulse, 0, Math.PI * 2);
-    ctx.fill();
+      <div class="intro__eyebrow kicker"><span></span>Merry Christmas<span></span></div>
+      <h1>
+        <span class="intro__zh">圣诞快乐</span>
+        <span class="intro__en">A Christmas Wish</span>
+      </h1>
+      <p class="intro__lead">用双手，把散落的光聚成一棵树。<br>把我们的回忆，一颗一颗挂上去。</p>
 
-    // 光芒
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(tt * 0.25);
-    for (var i = 0; i < 6; i++){
-      ctx.rotate(Math.PI / 3);
-      var lg = ctx.createLinearGradient(0, 0, R * 4.2 * pulse, 0);
-      lg.addColorStop(0, "rgba(255,240,200,0.32)");
-      lg.addColorStop(1, "rgba(255,200,120,0)");
-      ctx.fillStyle = lg;
-      ctx.beginPath();
-      ctx.moveTo(0, -1.2 * scale);
-      ctx.lineTo(R * 4.2 * pulse, 0);
-      ctx.lineTo(0, 1.2 * scale);
-      ctx.fill();
-    }
-    ctx.restore();
+      <div class="intro__actions">
+        <button class="btn btn--primary" id="start-camera">
+          <span class="btn__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2.5" y="6.5" width="13" height="11" rx="2"/><path d="M15.5 10l6-3v10l-6-3z"/></svg>
+          </span>
+          <span class="btn__copy"><b id="start-camera-label">开启摄像头</b><small>用手势点亮这棵树</small></span>
+          <span class="btn__arrow">→</span>
+        </button>
+        <button class="btn btn--ghost" id="start-demo">无摄像头漫游</button>
+      </div>
 
-    // 五角星
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(Math.sin(tt * 0.6) * 0.06);
-    var grd = ctx.createLinearGradient(0, -R, 0, R);
-    grd.addColorStop(0, "#fffdf0");
-    grd.addColorStop(0.45, "#ffe6a8");
-    grd.addColorStop(1, "#ffc767");
-    ctx.fillStyle = grd;
-    ctx.beginPath();
-    for (var j = 0; j < 10; j++){
-      var rad = (j % 2 === 0) ? R * pulse : R * 0.42 * pulse;
-      var ang2 = -Math.PI / 2 + j * Math.PI / 5;
-      var xx = Math.cos(ang2) * rad, yy = Math.sin(ang2) * rad;
-      if (j === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
+      <div class="load-status" id="load-status"><i></i><span id="load-status-text">正在准备手势识别…</span></div>
 
-  /* ---------- 事件 ---------- */
-  function pointerDown(e){
-    dragging = true;
-    moved = 0;
-    lastX = e.clientX;
-    downX = e.clientX; downY = e.clientY;
-    document.body.classList.add("dragging");
-  }
-  function pointerMove(e){
-    if (!dragging) return;
-    var dx = e.clientX - lastX;
-    lastX = e.clientX;
-    drag += dx * 0.0075;
-    moved += Math.abs(dx);
-  }
-  function pointerUp(e){
-    if (!dragging) return;
-    dragging = false;
-    document.body.classList.remove("dragging");
-    if (moved < 6) burst(downX, downY);
-  }
-  cv.addEventListener("pointerdown", pointerDown);
-  window.addEventListener("pointermove", pointerMove, { passive: true });
-  window.addEventListener("pointerup", pointerUp);
-  window.addEventListener("pointercancel", pointerUp);
+      <ul class="intro__legend">
+        <li><span class="legend-dot"></span>握拳 · 聚合成树</li>
+        <li><span class="legend-dot"></span>张开 · 散开缩放</li>
+        <li><span class="legend-dot"></span>旋掌 · 顺逆时针转动</li>
+        <li><span class="legend-dot"></span>OK 手势 · 星光四散，浮现心愿</li>
+      </ul>
 
-  function burst(x, y){
-    var n = 34;
-    for (var i = 0; i < n; i++){
-      var a = Math.random() * Math.PI * 2;
-      var v = 40 + Math.random() * 150;
-      bursts.push({
-        x: x, y: y,
-        vx: Math.cos(a) * v,
-        vy: Math.sin(a) * v - 20,
-        life: 1,
-        decay: 0.011 + Math.random() * 0.016,
-        size: 2 + Math.random() * 5,
-        h: [42, 190, 340, 280][Math.floor(Math.random() * 4)]
-      });
-    }
-  }
+      <div class="intro__guide">
+        <span class="intro__guide-tag"> newcomers · 第一次来</span>
+        <p>进去后，右上角 <b>◉ 净屏观赏</b> 可一键收起所有提示，只留星光与照片；<b>回忆</b> 上传照片，<b>训练师</b> 可教它认得你的手势。</p>
+      </div>
 
-  /* ---------- 渲染 ---------- */
-  function render(now){
-    if (!lastT) lastT = now;
-    var dt = Math.min((now - lastT) / 1000, 0.05);
-    lastT = now;
-    time += dt;
+      <div class="privacy"><span>✦</span>左侧 <b style="color:var(--gold-bright);font-weight:400">To:</b> 题字可点右上角 ✎ 修改 · 摄像头画面仅在本机处理</div>
+    </div>
 
-    rot = time * 0.32 + drag;
+    <div class="intro__coordinates">
+      <span>25° N · 121° E</span>
+      <span>MADE WITH LOVE · FOR YOU</span>
+    </div>
+    <div class="intro__scroll"><span></span>made a wish for you<span></span></div>
+  </section>
 
-    var cosR = Math.cos(rot), sinR = Math.sin(rot);
-    var apexY = -treeH * 0.5;
+</main>
 
-    // 背景
-    ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, W, HH);
-    ctx.fillStyle = haloGrad;
-    ctx.fillRect(0, 0, W, HH);
-
-    // 地面暖光
-    ctx.globalCompositeOperation = "lighter";
-    ctx.save();
-    ctx.translate(cx, cy + treeH * 0.5);
-    ctx.scale(1, 0.34);
-    ctx.fillStyle = baseGlow;
-    ctx.beginPath();
-    ctx.arc(0, 0, baseR * 1.25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // 地面积雪
-    var snowG = ctx.createRadialGradient(0, 0, 0, 0, 0, baseR * 1.5);
-    snowG.addColorStop(0,   "rgba(150,180,255,0.16)");
-    snowG.addColorStop(0.45,"rgba(120,160,255,0.06)");
-    snowG.addColorStop(1,   "rgba(90,130,255,0)");
-    ctx.save();
-    ctx.translate(cx, cy + treeH * 0.505);
-    ctx.scale(1, 0.26);
-    ctx.fillStyle = snowG;
-    ctx.beginPath();
-    ctx.arc(0, 0, baseR * 1.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // 背景氛围光斑（极淡）
-    ctx.globalAlpha = 1;
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    var blob1 = ctx.createRadialGradient(W * 0.24, cy - treeH * 0.25 + Math.sin(time * 0.4) * 10, 0,
-                                        W * 0.24, cy - treeH * 0.25, treeH * 0.9);
-    blob1.addColorStop(0, "rgba(52,96,190,0.16)");
-    blob1.addColorStop(1, "rgba(30,60,140,0)");
-    ctx.fillStyle = blob1;
-    ctx.fillRect(0, 0, W, HH);
-    var blob2 = ctx.createRadialGradient(W * 0.78, cy + treeH * 0.1, 0, W * 0.78, cy + treeH * 0.1, treeH * 0.8);
-    blob2.addColorStop(0, "rgba(96,58,150,0.12)");
-    blob2.addColorStop(1, "rgba(60,30,110,0)");
-    ctx.fillStyle = blob2;
-    ctx.fillRect(0, 0, W, HH);
-    ctx.restore();
-    ctx.globalAlpha = 1;
-
-    // 投影
-    for (var s = 0; s < strands.length; s++){
-      var pts = strands[s];
-      for (var p = 0; p < pts.length; p++){
-        var q = pts[p];
-        var rx = q.x * cosR - q.z * sinR;
-        var rz = q.x * sinR + q.z * cosR;
-        q.sc = camD / (camD + rz);
-        q.sx = cx + rx * q.sc;
-        q.sy = cy + q.y * q.sc;
-        q.sz = rz;
-      }
-    }
-
-    // 灯串连线
-    ctx.lineWidth = 1;
-    var gCount = garlandCount;
-    for (var s2 = 0; s2 < gCount; s2++){
-      var ps = strands[s2];
-      ctx.strokeStyle = "rgba(255,196,120,0.055)";
-      ctx.beginPath();
-      ctx.moveTo(ps[0].sx, ps[0].sy);
-      for (var m = 1; m < ps.length; m++) ctx.lineTo(ps[m].sx, ps[m].sy);
-      ctx.stroke();
-    }
-
-    // 粒子
-    for (var s3 = 0; s3 < strands.length; s3++){
-      var arr = strands[s3];
-      for (var k = 0; k < arr.length; k++){
-        var o = arr[k];
-        var tw = 0.5 + 0.5 * Math.sin(time * o.spd * 2 + o.tw);
-        var depth = 0.62 + 0.38 * (o.sc - 0.86) / 0.32;
-        var a = o.alp * (0.28 + tw * 0.72) * Math.min(Math.max(depth, 0.35), 1.15);
-        var sz = o.size * o.sc * 2.6;
-        ctx.globalAlpha = Math.min(a, 1);
-        ctx.drawImage(sprite(o.h, o.s, o.l), o.sx - sz / 2, o.sy - sz / 2, sz, sz);
-      }
-    }
-
-    // 大彩球
-    for (var b = 0; b < ornaments.length; b++){
-      var ob = ornaments[b];
-      var orx = ob.x * cosR - ob.z * sinR;
-      var orz = ob.x * sinR + ob.z * cosR;
-      var osc = camD / (camD + orz);
-      var obx = cx + orx * osc;
-      var oby = cy + ob.y * osc + Math.sin(time * 1.1 + ob.tw) * 2;
-      var opul = 0.62 + 0.38 * Math.sin(time * ob.spd * 2 + ob.tw);
-      var osz = ob.size * osc * 3.2;
-      ctx.globalAlpha = ob.alp * opul;
-      ctx.drawImage(sprite(ob.h, ob.s, ob.l), obx - osz / 2, oby - osz / 2, osz, osz);
-    }
-
-    // 树顶星
-    ctx.globalAlpha = 1;
-    var apexScale = camD / (camD + 0);
-    drawStar(cx, cy + apexY * apexScale - treeH * 0.055, apexScale, time);
-
-    // 雪
-    for (var f = 0; f < flakes.length; f++){
-      var fl = flakes[f];
-      fl.y += fl.vy * fl.z * dt;
-      fl.x += (fl.vx + Math.sin(time * fl.sw + fl.ph) * 18) * dt;
-      if (fl.y > HH + 12){ fl.y = -12; fl.x = Math.random() * W; }
-      if (fl.x < -12) fl.x = W + 12;
-      if (fl.x > W + 12) fl.x = -12;
-      var fsz = (1.4 + fl.z * 4.2) * 2.4;
-      ctx.globalAlpha = 0.18 + fl.z * 0.42;
-      ctx.drawImage(sprite(205, 45, 96), fl.x - fsz / 2, fl.y - fsz / 2, fsz, fsz);
-    }
-
-    // 点击星屑
-    for (var e = bursts.length - 1; e >= 0; e--){
-      var bu = bursts[e];
-      bu.life -= bu.decay;
-      if (bu.life <= 0){ bursts.splice(e, 1); continue; }
-      bu.x += bu.vx * dt;
-      bu.y += bu.vy * dt;
-      bu.vx *= 0.985;
-      bu.vy = bu.vy * 0.985 + 42 * dt;
-      var bsz = bu.size * (0.6 + bu.life * 1.9);
-      ctx.globalAlpha = Math.min(bu.life, 1) * 0.95;
-      ctx.drawImage(sprite(bu.h, 92, 82), bu.x - bsz / 2, bu.y - bsz / 2, bsz, bsz);
-    }
-
-    // 暗角
-    ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = 1;
-    var vg = ctx.createRadialGradient(cx, cy, treeH * 0.35, cx, cy, Math.max(W, HH) * 0.78);
-    vg.addColorStop(0, "rgba(0,0,0,0)");
-    vg.addColorStop(0.72, "rgba(0,0,0,0.18)");
-    vg.addColorStop(1, "rgba(0,0,0,0.55)");
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, W, HH);
-
-    requestAnimationFrame(render);
-  }
-
-  window.addEventListener("resize", function(){
-    var prevW = W;
-    layout();
-    if (prevW && flakes.length) { /* 重新铺雪 */ }
-  });
-
-  layout();
-  requestAnimationFrame(render);
-})();
-</script>
+<script type="module" src="./app.js"></script>
 </body>
 </html>
